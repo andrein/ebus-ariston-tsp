@@ -29,6 +29,7 @@ _SETTING_ANSWER = (0x20, 0x0E)
 _WRITE = (0x20, 0x20)
 _ERROR = (0x20, 0x04)
 _ADDRESS_CAST = (0x20, 0x3B)
+_HANDSHAKE = (0x20, 0x36)
 
 # Error 411, room sensor missing: index 69, flags 03 = active for zone 1 (01 = cleared).
 _ROOM_SENSOR_MISSING = bytes.fromhex("6903")
@@ -141,6 +142,17 @@ def address_cast(slave: int) -> str:
     return _broadcast(_ADDRESS_CAST, bytes((slave,)))
 
 
+def handshake_reply(data: bytes, slave: int) -> str:
+    """Answer a 2036 step with the payload the boiler sent and our own slave address in place of its own.
+
+    The payload is not a constant: the same boiler led with 00b10001 for slave 75 and 00b20001 for slave 76,
+    so it has to be echoed rather than built. Only the trailing address byte is ours.
+    """
+    if not data:
+        raise ValueError("empty handshake frame")
+    return _broadcast(_HANDSHAKE, data[:-1] + bytes((slave,)))
+
+
 def value_query(value_id: bytes) -> str:
     return _broadcast(_QUERY, value_id)
 
@@ -181,6 +193,11 @@ def is_room_temperature_query(frame: Frame) -> bool:
 
 def is_room_temperature_answer(frame: Frame) -> bool:
     return frame.destination == BROADCAST and frame.command == _ANSWER and frame.data[:2] == ROOM_TEMPERATURE_ID
+
+
+def is_handshake(frame: Frame) -> bool:
+    """A 2036 registration step. Some boilers lead these themselves and wait for the sensor to repeat them."""
+    return frame.destination == BROADCAST and frame.command == _HANDSHAKE
 
 
 def is_serial(frame: Frame) -> bool:

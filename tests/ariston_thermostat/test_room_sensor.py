@@ -1,5 +1,7 @@
 from conftest import protocol, room_sensor
 from protocol_frames import (
+    BOILER_HANDSHAKE_STEP_1,
+    BOILER_HANDSHAKE_STEP_2,
     BOILER_QUERY,
     BOILER_RESET,
     BOILER_SETTINGS_CAST,
@@ -410,3 +412,34 @@ def test_sensor_without_any_temperature_goes_silent():
     assert not bus.sensor.silent
     bus.sensor.tick(room_sensor.STALE_AFTER)
     assert bus.sensor.silent
+
+
+def test_handshake_steps_are_repeated_back_to_the_boiler():
+    bus = Bus()
+    bus.sensor.start(0)
+    bus.receive(BOILER_HANDSHAKE_STEP_1, 1)
+    bus.receive(BOILER_HANDSHAKE_STEP_2, 2)
+    assert "fe20360500b1000175" in bus.sent
+    assert "fe2036050101000175" in bus.sent
+
+
+def test_the_handshake_is_not_answered_without_a_room_temperature():
+    bus = Bus(temperature=None)
+    bus.sensor.start(0)
+    bus.receive(BOILER_HANDSHAKE_STEP_1, 1)
+    assert bus.sent == []
+
+
+def test_the_handshake_is_ignored_while_disabled():
+    bus = Bus()
+    bus.receive(BOILER_HANDSHAKE_STEP_1, 1)
+    assert bus.sent == []
+
+
+def test_a_handshake_from_another_device_is_not_answered():
+    """The real sensor's own steps and a gateway's are seen on the bus too; only the boiler's are ours to answer."""
+    bus = Bus()
+    bus.sensor.start(0)
+    bus.receive("70fe20360500b1000175", 1)
+    bus.receive("7ffe20360500b1000184", 2)
+    assert bus.sent == []

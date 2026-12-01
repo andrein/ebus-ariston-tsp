@@ -1,5 +1,7 @@
 from conftest import protocol
 from protocol_frames import (
+    BOILER_HANDSHAKE_STEP_1,
+    BOILER_HANDSHAKE_STEP_2,
     BOILER_QUERY,
     BOILER_RESET,
     BOILER_SETTINGS_CAST,
@@ -10,6 +12,7 @@ from protocol_frames import (
     GATEWAY_RESET,
     GATEWAY_ZONES_ANSWER,
 )
+import pytest
 
 Frame = protocol.Frame
 
@@ -102,3 +105,22 @@ def test_slave_addresses_need_a_valid_master_address():
     assert not protocol.is_slave_with_master(0x00)
     assert not protocol.is_slave_with_master(0xFE)
     assert not protocol.is_slave_with_master(0x70)
+
+
+def test_the_handshake_reply_echoes_the_payload_with_our_slave_address():
+    step = protocol.Frame.parse(BOILER_HANDSHAKE_STEP_1)
+    assert protocol.handshake_reply(step.data, 0x75) == "fe20360500b1000175"
+    # The payload varies with the address the sensor registers under, so it cannot be a constant.
+    varied = protocol.Frame.parse("37fe20360500b200013c")
+    assert protocol.handshake_reply(varied.data, 0x76) == "fe20360500b2000176"
+
+
+def test_handshake_steps_are_recognised():
+    assert protocol.is_handshake(protocol.Frame.parse(BOILER_HANDSHAKE_STEP_1))
+    assert protocol.is_handshake(protocol.Frame.parse(BOILER_HANDSHAKE_STEP_2))
+    assert not protocol.is_handshake(protocol.Frame.parse(BOILER_QUERY))
+
+
+def test_an_empty_handshake_frame_has_no_reply():
+    with pytest.raises(ValueError):
+        protocol.handshake_reply(b"", 0x75)

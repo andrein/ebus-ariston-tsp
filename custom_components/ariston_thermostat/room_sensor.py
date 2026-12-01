@@ -94,6 +94,7 @@ class RoomSensor:
         self._send = send
         self._temperature = temperature
         self._serial = protocol.serial(serial, slave)
+        self._slave = slave
         self._address_cast = protocol.address_cast(slave)
         self.enabled = False
         self.registered = False
@@ -192,6 +193,11 @@ class RoomSensor:
                 self._probe_at = None
                 self._probe_until = None
                 self._last_address_cast = now
+        elif protocol.is_handshake(frame) and frame.source == protocol.BOILER:
+            # Answered only once a room temperature is known: an unanswered query right after a handshake we did
+            # take part in left the boiler resetting the bus every ~3 s.
+            if frame.data and self._current_temperature(now) is not None:
+                self._send(protocol.handshake_reply(frame.data, self._slave), 0)
         elif protocol.is_room_sensor_missing(frame) and self._registering_since is None and self._retry_at is None:
             self.registered = False
             self._register(now)
